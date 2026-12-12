@@ -6,7 +6,8 @@ use pyo3::PyVisit;
 use pyo3::exceptions::PyKeyError;
 use pyo3::intern;
 use pyo3::prelude::*;
-use pyo3::types::{PyDict, PyMapping, PyString};
+use pyo3::sync::PyOnceLock;
+use pyo3::types::{PyDict, PyMapping, PyString, PyTuple, PyType};
 
 use crate::PydanticUndefinedType;
 use crate::py_gc::PyGcTraverse;
@@ -312,4 +313,35 @@ pub const ROOT_FIELD: &str = "root";
 
 pub fn root_field_py_str(py: Python<'_>) -> &'_ Bound<'_, PyString> {
     intern!(py, ROOT_FIELD)
+}
+
+pub(crate) fn is_model_instance(value: &Bound<'_, PyAny>, class: &Bound<'_, PyType>) -> PyResult<bool> {
+    Ok(value.is_instance(class)? || is_generic_subclass(value, class)?)
+}
+
+pub(crate) fn is_generic_subclass(value: &Bound<'_, PyAny>, class: &Bound<'_, PyType>) -> PyResult<bool> {
+    static ANY: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
+
+    let py = value.py();
+    let metadata = intern!(py, "__pydantic_generic_metadata__");
+    let Some(target) = class.getattr_opt(metadata)? else {
+        return Ok(false);
+    };
+    let origin_key = intern!(py, "origin");
+    let origin = target.get_item(origin_key)?;
+    if origin.is_none() {
+        return Ok(false);
+    }
+
+    // Skip the class itself: X[str] still needs revalidation against X[Any], but a subclass of X[str] does not.
+    for base in value.get_type().mro().iter().skip(1) {
+        if let Some(base_metadata) = base.getattr_opt(metadata)?
+            && base_metadata.get_item(origin_key)?.is(&origin)
+        {
+            let args = target.get_item(intern!(py, "args"))?;
+            let any = ANY.import(py, "typing", "Any")?;
+            return Ok(args.cast::<PyTuple>()?.iter().all(|arg| arg.is(any)));
+        }
+    }
+    Ok(false)
 }

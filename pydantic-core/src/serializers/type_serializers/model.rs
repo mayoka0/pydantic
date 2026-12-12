@@ -25,8 +25,7 @@ use crate::serializers::shared::serialize_to_python;
 use crate::serializers::type_serializers::any::AnySerializer;
 use crate::serializers::type_serializers::function::FunctionPlainSerializer;
 use crate::serializers::type_serializers::function::FunctionWrapSerializer;
-use crate::tools::SchemaDict;
-use crate::tools::root_field_py_str;
+use crate::tools::{SchemaDict, is_model_instance, root_field_py_str};
 
 pub struct ModelFieldsBuilder;
 
@@ -144,7 +143,7 @@ impl ModelSerializer {
     fn allow_value(&self, value: &Bound<'_, PyAny>, check: SerCheck) -> PyResult<bool> {
         match check {
             SerCheck::Strict => Ok(value.get_type().is(&self.class)),
-            SerCheck::Lax => value.is_instance(self.class.bind(value.py())),
+            SerCheck::Lax => is_model_instance(value, self.class.bind(value.py())),
             SerCheck::None => value.hasattr(intern!(value.py(), "__dict__")),
         }
     }
@@ -152,7 +151,7 @@ impl ModelSerializer {
     fn allow_value_root_model(&self, value: &Bound<'_, PyAny>, check: SerCheck) -> PyResult<bool> {
         match check {
             SerCheck::Strict => Ok(value.get_type().is(&self.class)),
-            SerCheck::Lax | SerCheck::None => value.is_instance(self.class.bind(value.py())),
+            SerCheck::Lax | SerCheck::None => is_model_instance(value, self.class.bind(value.py())),
         }
     }
 

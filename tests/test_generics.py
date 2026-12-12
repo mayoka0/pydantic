@@ -3267,6 +3267,29 @@ def test_revalidation_against_any() -> None:
         assert isinstance(order.product.content, Product)
 
 
+def test_generic_subclass_preserved_with_any() -> None:
+    """https://github.com/pydantic/pydantic/issues/12128"""
+
+    T = TypeVar('T')
+
+    class X(BaseModel, Generic[T]):
+        value: T
+
+    class Y(X[str]):
+        extra: int
+
+    class Thing(BaseModel):
+        a: X[Any]
+        b: X[Any] | int
+
+    y = Y(value='1', extra=2)
+    thing = Thing(a=y, b=y)
+    assert thing.a is thing.b is y
+    assert thing.model_dump() == {'a': {'value': '1'}, 'b': {'value': '1'}}
+    assert thing.model_dump(polymorphic_serialization=True) == {'a': y.model_dump(), 'b': y.model_dump()}
+    assert X[int].model_validate(y).value == 1
+
+
 def test_revalidation_without_explicit_parametrization() -> None:
     """Note, this is seen in the test above as well, but is added here for thoroughness."""
 

@@ -9,6 +9,7 @@ use crate::serializers::{
     infer::{call_pydantic_serializer, get_pydantic_serializer},
     shared::{DoSerialize, TypeSerializer, serialize_to_json, serialize_to_python},
 };
+use crate::tools::is_model_instance;
 
 /// The polymorphism trampoline detects subclasses of its target type and dispatches to their
 /// `__pydantic_serializer__` serializer for serialization.
@@ -36,7 +37,7 @@ impl PolymorphismTrampoline {
     }
 
     fn is_subclass(&self, value: &Bound<'_, PyAny>) -> PyResult<bool> {
-        Ok(!value.get_type().is(&self.class) && value.is_instance(self.class.bind(value.py()))?)
+        Ok(!value.get_type().is(&self.class) && is_model_instance(value, self.class.bind(value.py()))?)
     }
 
     fn serialize<'py, S: DoSerialize>(

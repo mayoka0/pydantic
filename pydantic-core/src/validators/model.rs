@@ -18,7 +18,7 @@ use crate::build_tools::schema_or_config_same;
 use crate::errors::{ErrorType, ErrorTypeDefaults, ValError, ValResult};
 use crate::fields_set::FieldsSet;
 use crate::input::{Input, input_as_python_instance, py_error_on_minusone};
-use crate::tools::{ROOT_FIELD, SchemaDict, py_err, root_field_py_str};
+use crate::tools::{ROOT_FIELD, SchemaDict, is_generic_subclass, py_err, root_field_py_str};
 
 const DUNDER_DICT: &str = "__dict__";
 const DUNDER_FIELDS_SET_KEY: &str = "__pydantic_fields_set__";
@@ -138,12 +138,10 @@ impl Validator for ModelValidator {
             match input_as_python_instance(input, class) {
                 Some(x) => (Some(x), false),
                 None => {
-                    // if the model has a generic origin, we allow input data to be instances of the generic origin rather than the class,
-                    // as cases like isinstance(SomeModel[Int], SomeModel[Any]) fail the isinstance check, but are valid, we just have to enforce
-                    // that the data is revalidated, hence we set force_revalidate to true
+                    // Different parametrizations of the same origin normally require revalidation.
                     if let Some(generic_origin) = generic_origin_class {
                         match input_as_python_instance(input, generic_origin) {
-                            Some(x) => (Some(x), true),
+                            Some(x) => (Some(x), !is_generic_subclass(x, class)?),
                             None => (None, false),
                         }
                     } else {
